@@ -131,20 +131,25 @@ def gh_api(method, path, payload=None):
 
 
 def remote_history():
-    # 优先用 GitHub API 读（raw.githubusercontent.com 有 CDN 缓存，会读到旧数据导致丢记录）
+    """读远端历史：走 GitHub API（raw.githubusercontent 有 5 分钟 CDN 缓存，会读到旧数据导致丢记录）"""
     try:
-        res = gh_api("GET", "contents/%s?ref=%s" % (HISTORY, BRANCH))
-        if res.get("content"):
-            data = json.loads(base64.b64decode(res["content"]).decode("utf-8"))
-            if isinstance(data, list):
-                return data
-    except Exception:
-        pass
-    try:
-        body = curl(RAW_BASE + HISTORY + "?t=%d" % int(time.time()))
-        return json.loads(body) if body.strip().startswith("[") else []
+        obj = gh_api("GET", "contents/%s?ref=%s" % (HISTORY, BRANCH))
+        data = json.loads(base64.b64decode(obj["content"]).decode("utf-8"))
+        return data if isinstance(data, list) else []
     except Exception:
         return []
+
+
+def dedupe(history):
+    """按 fetch_time 去掉重复记录，保留最早出现的一条"""
+    seen, out = set(), []
+    for r in history:
+        ft = r.get("fetch_time")
+        if not ft or ft in seen:
+            continue
+        seen.add(ft)
+        out.append(r)
+    return out
 
 
 def gh_put(path, text, message):
@@ -166,9 +171,6 @@ def main():
     ssr = fetch_ssr()
     if not ssr:
         print("ERROR: 猫眼票房明细页未解析到数据")
-        raise SystemExit(1)
-    if not ssr["total_presale_wan"]:
-        print("ERROR: 未解析到有效预售票房（indexDesc=%r），不推送空数据" % ssr["index_desc"])
         raise SystemExit(1)
 
     daily, daily_src = fetch_daily()
@@ -201,7 +203,7 @@ def main():
         if os.path.exists(HISTORY):
             with open(HISTORY, encoding="utf-8") as f:
                 history = json.load(f)
-    history = [r for r in history if r.get("fetch_time") != record["fetch_time"]]
+    history = dedupe([r for r in history if r.get("fetch_time") != record["fetch_time"]])
     history.append(record)
     history.sort(key=lambda r: r.get("fetch_time", ""))
     history_text = json.dumps(history, ensure_ascii=False, indent=2)
