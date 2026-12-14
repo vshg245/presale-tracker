@@ -1,4 +1,4 @@
-name: probe-getboxshow
+name: probe-box
 
 on:
   push:
@@ -9,18 +9,13 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: 探测 getBoxShow 是否可从 Actions IP 访问
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: 安装 Playwright
         run: |
-          UA="Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
-          echo "出口 IP: $(curl -s -m 10 https://api.ipify.org)"
-          echo "=== getBoxShow ==="
-          curl -s -m 25 -A "$UA" \
-            -H "Referer: https://piaofang.maoyan.com/movie/1474442" \
-            -H "Accept: application/json, text/plain, */*" \
-            -H "Origin: https://piaofang.maoyan.com" \
-            "https://piaofang.maoyan.com/i/api/movie/getBoxShow?movieId=1474442&boxLevel=1" \
-            -w "\nHTTP=%{http_code}\n" | head -c 1500
-          echo
-          echo "=== 对照：premiere 页（基准，应 200）==="
-          curl -s -m 20 -A "$UA" -o /dev/null -w "HTTP=%{http_code}\n" \
-            "https://piaofang.maoyan.com/i/imovie/1474442/premiere?barTheme=582828"
+          pip install playwright
+          playwright install --with-deps chromium
+      - name: 打开票房明细页并拦截 getBoxShow
+        run: python probe_box.py
