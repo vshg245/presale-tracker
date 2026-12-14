@@ -131,6 +131,15 @@ def gh_api(method, path, payload=None):
 
 
 def remote_history():
+    # 优先用 GitHub API 读（raw.githubusercontent.com 有 CDN 缓存，会读到旧数据导致丢记录）
+    try:
+        res = gh_api("GET", "contents/%s?ref=%s" % (HISTORY, BRANCH))
+        if res.get("content"):
+            data = json.loads(base64.b64decode(res["content"]).decode("utf-8"))
+            if isinstance(data, list):
+                return data
+    except Exception:
+        pass
     try:
         body = curl(RAW_BASE + HISTORY + "?t=%d" % int(time.time()))
         return json.loads(body) if body.strip().startswith("[") else []
@@ -157,6 +166,9 @@ def main():
     ssr = fetch_ssr()
     if not ssr:
         print("ERROR: 猫眼票房明细页未解析到数据")
+        raise SystemExit(1)
+    if not ssr["total_presale_wan"]:
+        print("ERROR: 未解析到有效预售票房（indexDesc=%r），不推送空数据" % ssr["index_desc"])
         raise SystemExit(1)
 
     daily, daily_src = fetch_daily()
