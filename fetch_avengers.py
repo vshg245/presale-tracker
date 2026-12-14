@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""抓取《复仇者联盟5》猫眼预售票房，写入 avengers-latest.json / avengers-history.json
+"""抓取《复仇者联盟5》猫眼预售（总预售 + 分日明细），写入 avengers-latest.json / avengers-history.json
+
+分日数据来自猫眼票房明细页内部调用的 getBoxShow 接口。该接口有 yoda/csec 风控签名，
+裸 curl 会 403，所以用无头浏览器打开页面、让页面自己发请求，再拦截响应。
 
 用法：
-  python3 fetch_avengers.py          仅写本地文件（GitHub Actions 用）
-  python3 fetch_avengers.py --push   抓取后直接提交到 GitHub（TRAE 定时任务用，依赖 GH_TOKEN）
+  python3 fetch_avengers.py          仅写本地文件
+  python3 fetch_avengers.py --push   抓取后提交到 GitHub（依赖 GH_TOKEN）
 """
 
 import base64
@@ -13,8 +16,6 @@ import os
 import re
 import subprocess
 import sys
-import time
-import urllib.request
 from datetime import datetime, timedelta, timezone
 
 BEIJING_TZ = timezone(timedelta(hours=8))
@@ -24,18 +25,16 @@ UA = (
     "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
     "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
 )
+BOX_PAGE = "https://piaofang.maoyan.com/i/imovie/%s/box?barTheme=582828" % MOVIE_ID
+PREMIERE_PAGE = "https://piaofang.maoyan.com/i/imovie/%s/premiere?barTheme=582828" % MOVIE_ID
 LATEST = "avengers-latest.json"
 HISTORY = "avengers-history.json"
 REPO = "vshg245/presale-tracker"
 BRANCH = "main"
-RAW_BASE = "https://raw.githubusercontent.com/%s/%s/" % (REPO, BRANCH)
 
 
-def curl(url, referer=None):
-    cmd = ["curl", "-s", "-L", "-m", "30", "-H", "User-Agent: " + UA]
-    if referer:
-        cmd += ["-H", "Referer: " + referer]
-    cmd += ["-H", "Accept: application/json, text/plain, */*", url]
+def curl(url):
+    cmd = ["curl", "-s", "-L", "-m", "30", "-H", "User-Agent: " + UA, url]
     return subprocess.run(cmd, capture_output=True, text=True, timeout=60).stdout
 
 
@@ -48,9 +47,21 @@ def parse_wan(desc):
     return v * 10000 if m.group(2) == "亿" else v
 
 
+def norm_date(sd):
+    """showDate 可能是 20261216 / '20261216' / '2026-12-16'，统一成 (2026, 12, 16)"""
+    s = str(sd).strip()
+    m = re.match(r"^(\d{4})-(\d{1,2})-(\d{1,2})", s)
+    if m:
+        return int(m.group(1)), int(m.group(2)), int(m.group(3))
+    m = re.match(r"^(\d{4})(\d{2})(\d{2})$", s)
+    if m:
+        return int(m.group(1)), int(m.group(2)), int(m.group(3))
+    return None
+
+
 def fetch_ssr():
-    """猫眼票房明细页（服务端渲染）：总预售 + 映前天数"""
-    html = curl("https://piaofang.maoyan.com/i/imovie/%s/premiere?barTheme=582828" % MOVIE_ID)
+    """猫眼票房明细页（服务端渲染）：总预售 + 映前天数（getBoxShow 失败时的兜底）"""
+    html = curl(PREMIERE_PAGE)
     m = re.search(r"var props = ({.*?});\s*var App", html, re.S)
     if not m:
         return None
@@ -65,56 +76,79 @@ def fetch_ssr():
     }
 
 
-def fetch_daily():
-    """getBoxShow 分日明细；服务器 IP 被 WAF 拦截时返回空列表"""
-    body = curl(
-        "https://piaofang.maoyan.com/i/api/movie/getBoxShow?movieId=%s&boxLevel=1" % MOVIE_ID,
-        referer="https://piaofang.maoyan.com/movie/%s" % MOVIE_ID,
-    )
-    if not body.strip().startswith("{"):
-        return [], "blocked"
+def fetch_boxshow():
+    """无头浏览器打开票房明细页，拦截 getBoxShow（带 yoda 签名，可绕过 WAF 403）"""
     try:
-        data = json.loads(body)
-    except Exception:
-        return [], "badjson"
-    if isinstance(data.get("data"), dict):
-        data = data["data"]
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        return None, "playwright 未安装"
 
-    rows = {}
+    holder = {}
 
-    def add(rec):
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(args=["--no-sandbox"])
+            ctx = browser.new_context(
+                user_agent=UA, viewport={"width": 390, "height": 844},
+                is_mobile=True, has_touch=True, locale="zh-CN", timezone_id="Asia/Shanghai",
+            )
+            page = ctx.new_page()
+
+            def on_response(resp):
+                if "/i/api/movie/getBoxShow" in resp.url and "data" not in holder:
+                    try:
+                        holder["data"] = resp.json()
+                    except Exception as e:  # noqa: BLE001
+                        holder["err"] = "JSON 解析失败: %s" % e
+
+            page.on("response", on_response)
+            page.goto(BOX_PAGE, wait_until="networkidle", timeout=90000)
+            page.wait_for_timeout(4000)
+            browser.close()
+    except Exception as e:  # noqa: BLE001
+        return None, "浏览器异常: %s" % e
+
+    payload = holder.get("data")
+    if not payload:
+        return None, holder.get("err") or "未拦截到 getBoxShow 响应"
+    data = payload.get("data", payload)
+
+    # 分日明细：boxDatas[0] 为日票房，showDate 是 20261216 这种整数
+    daily = []
+    rows = (data.get("boxDatas") or [[]])[0] or []
+    for rec in rows:
         if not isinstance(rec, dict):
-            return
-        sd = rec.get("showDate")
-        if not sd or sd in rows:
-            return
+            continue
+        d = norm_date(rec.get("showDate"))
+        if not d:
+            continue
         try:
             box = float(rec.get("boxDesc"))
         except (TypeError, ValueError):
-            return
-        m = re.match(r"(\d{4})-(\d{1,2})-(\d{1,2})", str(sd))
-        date_key = "%d/%d" % (int(m.group(2)), int(m.group(3))) if m else str(sd)
-        rows[sd] = {
-            "date": date_key,
-            "type": rec.get("releaseInfo", "") or "",
+            continue
+        daily.append({
+            "date": "%d/%d" % (d[1], d[2]),
+            "type": rec.get("releaseInfo") or "",
             "box_wan": box,
-            "shows": rec.get("showCountDesc", "") or "",
-            "views": rec.get("viewCountDesc", "") or "",
-        }
+            "shows": rec.get("showCountDesc") or "",
+            "views": rec.get("viewCountDesc") or "",
+        })
 
-    for day in data.get("boxDatas") or []:
-        if isinstance(day, list):
-            for rec in day:
-                add(rec)
-        else:
-            add(day)
+    # 累计综合票房(含预售)，单位万
+    total = None
+    for block in data.get("boxInfoDataRes") or []:
+        for item in (block or {}).get("boxSummaryList") or []:
+            if item.get("title") == "累计综合票房(含预售)":
+                try:
+                    total = float(item.get("valueDesc"))
+                except (TypeError, ValueError):
+                    pass
+    return {"daily": daily, "total_presale_wan": total}, None
 
-    daily = [rows[k] for k in sorted(rows)]
-    return daily, "getBoxShow"
 
-
-# ===== GitHub API（TRAE 定时任务用，绕开失效的 git remote PAT）=====
+# ===== GitHub API =====
 def gh_api(method, path, payload=None):
+    import urllib.request
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
     if not token:
         raise RuntimeError("缺少 GH_TOKEN 环境变量，无法提交到 GitHub")
@@ -131,7 +165,7 @@ def gh_api(method, path, payload=None):
 
 
 def remote_history():
-    """读远端历史：走 GitHub API（raw.githubusercontent 有 5 分钟 CDN 缓存，会读到旧数据导致丢记录）"""
+    """走 GitHub API 读（raw.githubusercontent 有 CDN 缓存，会读到旧数据导致丢记录）"""
     try:
         obj = gh_api("GET", "contents/%s?ref=%s" % (HISTORY, BRANCH))
         data = json.loads(base64.b64decode(obj["content"]).decode("utf-8"))
@@ -141,7 +175,6 @@ def remote_history():
 
 
 def dedupe(history):
-    """按 fetch_time 去掉重复记录，保留最早出现的一条"""
     seen, out = set(), []
     for r in history:
         ft = r.get("fetch_time")
@@ -168,31 +201,49 @@ def gh_put(path, text, message):
 def main():
     push = "--push" in sys.argv
     now = datetime.now(BEIJING_TZ)
+
+    box, box_err = fetch_boxshow()
     ssr = fetch_ssr()
-    if not ssr:
-        print("ERROR: 猫眼票房明细页未解析到数据")
+
+    if not box and not ssr:
+        print("ERROR: getBoxShow 与票房明细页均未取到数据 | %s" % box_err)
         raise SystemExit(1)
 
-    daily, daily_src = fetch_daily()
-    rd = ssr["release_days"]
-    day_str = "映前%d天" % abs(rd) if rd < 0 else "上映第%d天" % rd
+    daily = (box or {}).get("daily") or []
+    total = (box or {}).get("total_presale_wan")
+    if total is None:
+        total = (ssr or {}).get("total_presale_wan", 0.0)
+    if not total:
+        print("ERROR: 总预售为 0/未解析到，跳过推送 | browser=%s ssr=%s" % (box_err, bool(ssr)))
+        raise SystemExit(1)
+
+    rd = (ssr or {}).get("release_days")
+    if rd is None and daily:
+        today = now.date()
+        for r in daily:
+            if r.get("type") == "上映首日":
+                mm, dd = r["date"].split("/")
+                rd = (datetime(now.year, int(mm), int(dd)).date() - today).days
+                rd = -rd  # 映前为负，与猫眼口径一致
+                break
+    rd = rd or 0
+    day_str = "映前%d天" % abs(rd) if rd < 0 else ("上映第%d天" % rd if rd > 0 else "上映首日")
 
     record = {
         "fetch_time": now.strftime("%Y-%m-%d %H:%M:%S"),
         "timezone": "UTC+8",
-        "movie": ssr["movie"],
+        "movie": (ssr or {}).get("movie") or MOVIE_NAME,
         "release_days": rd,
         "day_str": day_str,
-        "release_info": ssr["release_info"],
-        "total_presale_wan": ssr["total_presale_wan"],
-        "index_desc": ssr["index_desc"],
-        "daily_source": daily_src,
+        "release_info": (ssr or {}).get("release_info", ""),
+        "total_presale_wan": total,
+        "index_desc": "点映及预售总票房%.2f亿" % (total / 10000.0),
+        "daily_source": "getBoxShow" if daily else ("ssr" if ssr else "none"),
         "source": "猫眼专业版",
         "daily": daily,
     }
     latest_text = json.dumps(record, ensure_ascii=False, indent=2)
 
-    # 合并历史：优先取远端（避免本机副本过期），按 fetch_time 去重
     if push:
         history = remote_history()
         if not history and os.path.exists(HISTORY):
@@ -218,9 +269,13 @@ def main():
         gh_put(LATEST, latest_text, msg)
         gh_put(HISTORY, history_text, msg)
 
-    print("[%s 北京时间] %s | %s | 分日:%s(%d条) | 历史%d条%s" % (
-        now.strftime("%Y-%m-%d %H:%M"), day_str, ssr["index_desc"],
-        daily_src, len(daily), len(history), " | 已推送 GitHub" if push else ""))
+    print("[%s 北京时间] %s | 总预售 %.2f万 | 分日 %d 条 | 历史 %d 条%s" % (
+        now.strftime("%Y-%m-%d %H:%M"), day_str, total, len(daily), len(history),
+        " | 已推送" if push else ""))
+    if daily:
+        upcoming = [d for d in daily if d["box_wan"] > 0][:3]
+        for d in upcoming:
+            print("   ", d["date"], d["type"], "%.2f万" % d["box_wan"], d["shows"], d["views"])
 
 
 if __name__ == "__main__":
