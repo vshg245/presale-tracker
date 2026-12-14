@@ -94,10 +94,20 @@ def fetch_boxshow():
             )
             page = ctx.new_page()
 
+            def richness(payload):
+                try:
+                    d = payload.get("data", payload)
+                    return len((d.get("boxDatas") or [[]])[0] or [])
+                except Exception:  # noqa: BLE001
+                    return -1
+
             def on_response(resp):
-                if "/i/api/movie/getBoxShow" in resp.url and "data" not in holder:
+                # 页面会多次请求 getBoxShow，保留分日行数最多的那份
+                if "/i/api/movie/getBoxShow" in resp.url:
                     try:
-                        holder["data"] = resp.json()
+                        payload = resp.json()
+                        if richness(payload) > richness(holder.get("data") or {}):
+                            holder["data"] = payload
                     except Exception as e:  # noqa: BLE001
                         holder["err"] = "JSON 解析失败: %s" % e
 
@@ -123,7 +133,7 @@ def fetch_boxshow():
         if not d:
             continue
         try:
-            box = float(rec.get("boxDesc"))
+            box = float(str(rec.get("boxDesc")).replace("<", "").strip())
         except (TypeError, ValueError):
             continue
         daily.append({
