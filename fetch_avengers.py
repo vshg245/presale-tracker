@@ -1,11 +1,20 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""每小时抓取《复仇者联盟5》猫眼预售票房，写入 avengers-latest.json / avengers-history.json"""
+"""抓取《复仇者联盟5》猫眼预售票房，写入 avengers-latest.json / avengers-history.json
 
+用法：
+  python3 fetch_avengers.py          仅写本地文件（GitHub Actions 用）
+  python3 fetch_avengers.py --push   抓取后直接提交到 GitHub（TRAE 定时任务用，依赖 GH_TOKEN）
+"""
+
+import base64
 import json
 import os
 import re
 import subprocess
+import sys
+import time
+import urllib.request
 from datetime import datetime, timedelta, timezone
 
 BEIJING_TZ = timezone(timedelta(hours=8))
@@ -17,6 +26,9 @@ UA = (
 )
 LATEST = "avengers-latest.json"
 HISTORY = "avengers-history.json"
+REPO = "vshg245/presale-tracker"
+BRANCH = "main"
+RAW_BASE = "https://raw.githubusercontent.com/%s/%s/" % (REPO, BRANCH)
 
 
 def curl(url, referer=None):
@@ -101,7 +113,46 @@ def fetch_daily():
     return daily, "getBoxShow"
 
 
+# ===== GitHub API（TRAE 定时任务用，绕开失效的 git remote PAT）=====
+def gh_api(method, path, payload=None):
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    if not token:
+        raise RuntimeError("缺少 GH_TOKEN 环境变量，无法提交到 GitHub")
+    url = "https://api.github.com/repos/%s/%s" % (REPO, path)
+    data = json.dumps(payload).encode() if payload is not None else None
+    req = urllib.request.Request(url, data=data, method=method)
+    req.add_header("Authorization", "token " + token)
+    req.add_header("Accept", "application/vnd.github+json")
+    req.add_header("Content-Type", "application/json")
+    req.add_header("User-Agent", "trae-scheduler")
+    with urllib.request.urlopen(req, timeout=40) as r:
+        body = r.read().decode()
+    return json.loads(body) if body.strip() else {}
+
+
+def remote_history():
+    try:
+        body = curl(RAW_BASE + HISTORY + "?t=%d" % int(time.time()))
+        return json.loads(body) if body.strip().startswith("[") else []
+    except Exception:
+        return []
+
+
+def gh_put(path, text, message):
+    content = base64.b64encode(text.encode("utf-8")).decode()
+    sha = None
+    try:
+        sha = gh_api("GET", "contents/%s?ref=%s" % (path, BRANCH)).get("sha")
+    except Exception:
+        pass
+    payload = {"message": message, "content": content, "branch": BRANCH}
+    if sha:
+        payload["sha"] = sha
+    gh_api("PUT", "contents/" + path, payload)
+
+
 def main():
+    push = "--push" in sys.argv
     now = datetime.now(BEIJING_TZ)
     ssr = fetch_ssr()
     if not ssr:
@@ -125,20 +176,37 @@ def main():
         "source": "猫眼专业版",
         "daily": daily,
     }
+    latest_text = json.dumps(record, ensure_ascii=False, indent=2)
+
+    # 合并历史：优先取远端（避免本机副本过期），按 fetch_time 去重
+    if push:
+        history = remote_history()
+        if not history and os.path.exists(HISTORY):
+            with open(HISTORY, encoding="utf-8") as f:
+                history = json.load(f)
+    else:
+        history = []
+        if os.path.exists(HISTORY):
+            with open(HISTORY, encoding="utf-8") as f:
+                history = json.load(f)
+    history = [r for r in history if r.get("fetch_time") != record["fetch_time"]]
+    history.append(record)
+    history.sort(key=lambda r: r.get("fetch_time", ""))
+    history_text = json.dumps(history, ensure_ascii=False, indent=2)
 
     with open(LATEST, "w", encoding="utf-8") as f:
-        json.dump(record, f, ensure_ascii=False, indent=2)
-
-    history = []
-    if os.path.exists(HISTORY):
-        with open(HISTORY, encoding="utf-8") as f:
-            history = json.load(f)
-    history.append(record)
+        f.write(latest_text)
     with open(HISTORY, "w", encoding="utf-8") as f:
-        json.dump(history, f, ensure_ascii=False, indent=2)
+        f.write(history_text)
 
-    print("[%s 北京时间] %s | %s | 分日:%s(%d条)" % (
-        now.strftime("%Y-%m-%d %H:%M"), day_str, ssr["index_desc"], daily_src, len(daily)))
+    if push:
+        msg = "更新复联5预售数据 " + now.strftime("%Y-%m-%d %H:%M")
+        gh_put(LATEST, latest_text, msg)
+        gh_put(HISTORY, history_text, msg)
+
+    print("[%s 北京时间] %s | %s | 分日:%s(%d条) | 历史%d条%s" % (
+        now.strftime("%Y-%m-%d %H:%M"), day_str, ssr["index_desc"],
+        daily_src, len(daily), len(history), " | 已推送 GitHub" if push else ""))
 
 
 if __name__ == "__main__":
