@@ -1,0 +1,15 @@
+[
+  {
+    "fetch_time": "2026-12-14 19:31:49",
+    "timezone": "UTC+8",
+    "movie": "复仇者联盟5",
+    "release_days": -2,
+    "day_str": "映前2天",
+    "release_info": "2026-12-16 09:00中国大陆上映",
+    "total_presale_wan": 24300.0,
+    "index_desc": "点映及预售总票房2.43亿",
+    "daily_source": "blocked",
+    "source": "猫眼专业版",
+    "daily": []
+  }
+]
