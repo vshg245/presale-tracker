@@ -1,11 +1,11 @@
 {
-  "fetch_time": "2026-12-15 07:14:10",
+  "fetch_time": "2026-12-15 08:11:20",
   "timezone": "UTC+8",
   "movie": "复仇者联盟5",
   "release_days": -1,
   "day_str": "映前1天",
   "release_info": "2026-12-16 09:00中国大陆上映",
-  "total_presale_wan": 25652.9,
+  "total_presale_wan": 25679.5,
   "index_desc": "点映及预售总票房2.57亿",
   "daily_source": "getBoxShow",
   "source": "猫眼专业版",
@@ -76,86 +76,86 @@
     {
       "date": "12/16",
       "type": "上映首日",
-      "box_wan": 13494.39,
+      "box_wan": 13507.94,
       "shows": "24.6万",
-      "views": "261.3万"
+      "views": "261.6万"
     },
     {
       "date": "12/17",
       "type": "",
-      "box_wan": 2815.85,
+      "box_wan": 2818.45,
       "shows": "19.4万",
-      "views": "45.6万"
+      "views": "45.7万"
     },
     {
       "date": "12/18",
       "type": "",
-      "box_wan": 2842.62,
+      "box_wan": 2845.24,
       "shows": "17.2万",
-      "views": "48.4万"
+      "views": "48.5万"
     },
     {
       "date": "12/19",
       "type": "",
-      "box_wan": 4388.83,
+      "box_wan": 4393.37,
       "shows": "16.8万",
-      "views": "76.2万"
+      "views": "76.3万"
     },
     {
       "date": "12/20",
       "type": "",
-      "box_wan": 1839.47,
+      "box_wan": 1842.09,
       "shows": "14.6万",
-      "views": "28.6万"
+      "views": "28.7万"
     },
     {
       "date": "12/21",
       "type": "",
-      "box_wan": 98.3,
+      "box_wan": 98.5,
       "shows": "1.9万",
       "views": "1.3万"
     },
     {
       "date": "12/22",
       "type": "",
-      "box_wan": 41.77,
+      "box_wan": 41.83,
       "shows": "1.3万",
-      "views": "5800"
+      "views": "5811"
     },
     {
       "date": "12/23",
       "type": "",
-      "box_wan": 20.92,
+      "box_wan": 21.02,
       "shows": "1.0万",
-      "views": "3057"
+      "views": "3070"
     },
     {
       "date": "12/24",
       "type": "",
-      "box_wan": 16.07,
+      "box_wan": 16.11,
       "shows": "9551",
-      "views": "2097"
+      "views": "2101"
     },
     {
       "date": "12/25",
       "type": "",
-      "box_wan": 33.34,
+      "box_wan": 33.48,
       "shows": "7902",
-      "views": "4966"
+      "views": "4985"
     },
     {
       "date": "12/26",
       "type": "",
-      "box_wan": 37.73,
+      "box_wan": 37.77,
       "shows": "5191",
-      "views": "5188"
+      "views": "5193"
     },
     {
       "date": "12/27",
       "type": "",
-      "box_wan": 21.3,
+      "box_wan": 21.34,
       "shows": "4694",
-      "views": "2896"
+      "views": "2901"
     },
     {
       "date": "12/28",
