@@ -94,26 +94,20 @@ def fetch_boxshow():
             )
             page = ctx.new_page()
 
-            def richness(payload):
-                try:
-                    d = payload.get("data", payload)
-                    return len((d.get("boxDatas") or [[]])[0] or [])
-                except Exception:  # noqa: BLE001
-                    return -1
-
             def on_response(resp):
-                # 页面会多次请求 getBoxShow，保留分日行数最多的那份
-                if "/i/api/movie/getBoxShow" in resp.url:
+                if "/i/api/movie/getBoxShow" in resp.url and "data" not in holder:
                     try:
-                        payload = resp.json()
-                        if richness(payload) > richness(holder.get("data") or {}):
-                            holder["data"] = payload
+                        holder["data"] = resp.json()
                     except Exception as e:  # noqa: BLE001
                         holder["err"] = "JSON 解析失败: %s" % e
 
             page.on("response", on_response)
-            page.goto(BOX_PAGE, wait_until="networkidle", timeout=90000)
-            page.wait_for_timeout(4000)
+            # networkidle 在该页不稳（有埋点长连接），改用 domcontentloaded + 轮询等接口返回
+            page.goto(BOX_PAGE, wait_until="domcontentloaded", timeout=60000)
+            for _ in range(40):
+                if "data" in holder or "err" in holder:
+                    break
+                page.wait_for_timeout(1500)
             browser.close()
     except Exception as e:  # noqa: BLE001
         return None, "浏览器异常: %s" % e
@@ -133,7 +127,7 @@ def fetch_boxshow():
         if not d:
             continue
         try:
-            box = float(str(rec.get("boxDesc")).replace("<", "").strip())
+            box = float(rec.get("boxDesc"))
         except (TypeError, ValueError):
             continue
         daily.append({
@@ -157,11 +151,29 @@ def fetch_boxshow():
 
 
 # ===== GitHub API =====
+def read_token():
+    """令牌来源优先级：环境变量 → 脚本同目录 .gh_token → 用户主目录 ~/.gh_token"""
+    for key in ("GH_TOKEN", "GITHUB_TOKEN"):
+        v = os.environ.get(key)
+        if v and v.strip():
+            return v.strip()
+    here = os.path.dirname(os.path.abspath(__file__))
+    for path in (os.path.join(here, ".gh_token"), os.path.expanduser("~/.gh_token")):
+        try:
+            with open(path, encoding="utf-8") as f:
+                v = f.read().strip()
+            if v:
+                return v
+        except OSError:
+            continue
+    raise RuntimeError(
+        "未找到令牌：请设置环境变量 GH_TOKEN，或把 PAT 写入 %s" % os.path.join(here, ".gh_token")
+    )
+
+
 def gh_api(method, path, payload=None):
     import urllib.request
-    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
-    if not token:
-        raise RuntimeError("缺少 GH_TOKEN 环境变量，无法提交到 GitHub")
+    token = read_token()
     url = "https://api.github.com/repos/%s/%s" % (REPO, path)
     data = json.dumps(payload).encode() if payload is not None else None
     req = urllib.request.Request(url, data=data, method=method)
@@ -208,6 +220,17 @@ def gh_put(path, text, message):
     gh_api("PUT", "contents/" + path, payload)
 
 
+def _local_history():
+    if os.path.exists(HISTORY):
+        try:
+            with open(HISTORY, encoding="utf-8") as f:
+                d = json.load(f)
+            return d if isinstance(d, list) else []
+        except Exception:
+            return []
+    return []
+
+
 def main():
     push = "--push" in sys.argv
     now = datetime.now(BEIJING_TZ)
@@ -226,6 +249,16 @@ def main():
     if not total:
         print("ERROR: 总预售为 0/未解析到，跳过推送 | browser=%s ssr=%s" % (box_err, bool(ssr)))
         raise SystemExit(1)
+
+    # 分日抓取偶尔失败（浏览器冷启动/接口慢）：沿用上一条非空分日，避免 App 里各日明细突然空白
+    history = remote_history() if push else _local_history()
+    daily_stale = False
+    if not daily:
+        for r in reversed(history):
+            if r.get("daily"):
+                daily = r["daily"]
+                daily_stale = True
+                break
 
     rd = (ssr or {}).get("release_days")
     if rd is None and daily:
@@ -248,22 +281,16 @@ def main():
         "release_info": (ssr or {}).get("release_info", ""),
         "total_presale_wan": total,
         "index_desc": "点映及预售总票房%.2f亿" % (total / 10000.0),
-        "daily_source": "getBoxShow" if daily else ("ssr" if ssr else "none"),
+        "daily_source": ("carried" if daily_stale else "getBoxShow") if daily else "none",
+        "daily_stale": daily_stale,
         "source": "猫眼专业版",
         "daily": daily,
     }
     latest_text = json.dumps(record, ensure_ascii=False, indent=2)
 
-    if push:
-        history = remote_history()
-        if not history and os.path.exists(HISTORY):
-            with open(HISTORY, encoding="utf-8") as f:
-                history = json.load(f)
-    else:
-        history = []
-        if os.path.exists(HISTORY):
-            with open(HISTORY, encoding="utf-8") as f:
-                history = json.load(f)
+    # history 已在上面读过（可复用，避免重复请求 GitHub API）
+    if not history:
+        history = _local_history()
     history = dedupe([r for r in history if r.get("fetch_time") != record["fetch_time"]])
     history.append(record)
     history.sort(key=lambda r: r.get("fetch_time", ""))
