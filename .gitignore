@@ -1,0 +1,10 @@
+# 令牌文件（PAT），绝不提交
+.gh_token
+*.token
+
+# Python
+__pycache__/
+*.pyc
+
+# 系统
+.DS_Store
