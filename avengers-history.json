@@ -5410,5 +5410,300 @@
         "views": "0"
       }
     ]
+  },
+  {
+    "fetch_time": "2026-12-18 22:47:15",
+    "timezone": "UTC+8",
+    "movie": "复仇者联盟5",
+    "release_days": 3,
+    "day_str": "上映第3天",
+    "release_info": "2026-12-16 09:00中国大陆上映",
+    "total_presale_wan": 47200.0,
+    "index_desc": "点映及预售总票房4.72亿",
+    "daily_source": "carried",
+    "daily_stale": true,
+    "source": "猫眼专业版",
+    "daily": [
+      {
+        "date": "12/6",
+        "type": "点映",
+        "box_wan": 0.0,
+        "shows": "1",
+        "views": "0"
+      },
+      {
+        "date": "12/7",
+        "type": "点映",
+        "box_wan": 0.0,
+        "shows": "1",
+        "views": "0"
+      },
+      {
+        "date": "12/9",
+        "type": "点映",
+        "box_wan": 0.0,
+        "shows": "3",
+        "views": "0"
+      },
+      {
+        "date": "12/10",
+        "type": "点映",
+        "box_wan": 0.0,
+        "shows": "2",
+        "views": "0"
+      },
+      {
+        "date": "12/11",
+        "type": "点映",
+        "box_wan": 0.01,
+        "shows": "3",
+        "views": "0"
+      },
+      {
+        "date": "12/12",
+        "type": "点映",
+        "box_wan": 0.0,
+        "shows": "2",
+        "views": "0"
+      },
+      {
+        "date": "12/13",
+        "type": "点映",
+        "box_wan": 0.0,
+        "shows": "2",
+        "views": "0"
+      },
+      {
+        "date": "12/14",
+        "type": "点映",
+        "box_wan": 0.01,
+        "shows": "6",
+        "views": "1"
+      },
+      {
+        "date": "12/15",
+        "type": "点映",
+        "box_wan": 0.03,
+        "shows": "9",
+        "views": "10"
+      },
+      {
+        "date": "12/16",
+        "type": "上映首日",
+        "box_wan": 13542.2,
+        "shows": "24.6万",
+        "views": "262.4万"
+      },
+      {
+        "date": "12/17",
+        "type": "",
+        "box_wan": 2823.45,
+        "shows": "19.4万",
+        "views": "45.8万"
+      },
+      {
+        "date": "12/18",
+        "type": "",
+        "box_wan": 2851.62,
+        "shows": "17.2万",
+        "views": "48.6万"
+      },
+      {
+        "date": "12/19",
+        "type": "",
+        "box_wan": 4404.89,
+        "shows": "16.8万",
+        "views": "76.6万"
+      },
+      {
+        "date": "12/20",
+        "type": "",
+        "box_wan": 1847.27,
+        "shows": "14.6万",
+        "views": "28.8万"
+      },
+      {
+        "date": "12/21",
+        "type": "",
+        "box_wan": 99.04,
+        "shows": "1.9万",
+        "views": "1.3万"
+      },
+      {
+        "date": "12/22",
+        "type": "",
+        "box_wan": 42.01,
+        "shows": "1.3万",
+        "views": "5830"
+      },
+      {
+        "date": "12/23",
+        "type": "",
+        "box_wan": 21.18,
+        "shows": "1.0万",
+        "views": "3087"
+      },
+      {
+        "date": "12/24",
+        "type": "",
+        "box_wan": 16.16,
+        "shows": "9551",
+        "views": "2107"
+      },
+      {
+        "date": "12/25",
+        "type": "",
+        "box_wan": 33.58,
+        "shows": "7903",
+        "views": "4999"
+      },
+      {
+        "date": "12/26",
+        "type": "",
+        "box_wan": 37.89,
+        "shows": "5198",
+        "views": "5210"
+      },
+      {
+        "date": "12/27",
+        "type": "",
+        "box_wan": 21.43,
+        "shows": "4699",
+        "views": "2911"
+      },
+      {
+        "date": "12/28",
+        "type": "",
+        "box_wan": 0.04,
+        "shows": "882",
+        "views": "12"
+      },
+      {
+        "date": "12/29",
+        "type": "",
+        "box_wan": 0.02,
+        "shows": "796",
+        "views": "9"
+      },
+      {
+        "date": "12/30",
+        "type": "",
+        "box_wan": 0.07,
+        "shows": "764",
+        "views": "21"
+      },
+      {
+        "date": "12/31",
+        "type": "",
+        "box_wan": 1.34,
+        "shows": "1021",
+        "views": "306"
+      },
+      {
+        "date": "1/1",
+        "type": "",
+        "box_wan": 0.67,
+        "shows": "536",
+        "views": "154"
+      },
+      {
+        "date": "1/2",
+        "type": "",
+        "box_wan": 0.09,
+        "shows": "333",
+        "views": "27"
+      },
+      {
+        "date": "1/3",
+        "type": "",
+        "box_wan": 0.02,
+        "shows": "258",
+        "views": "4"
+      },
+      {
+        "date": "1/4",
+        "type": "",
+        "box_wan": 0.0,
+        "shows": "96",
+        "views": "0"
+      },
+      {
+        "date": "1/5",
+        "type": "",
+        "box_wan": 0.0,
+        "shows": "63",
+        "views": "0"
+      },
+      {
+        "date": "1/6",
+        "type": "",
+        "box_wan": 0.0,
+        "shows": "49",
+        "views": "0"
+      },
+      {
+        "date": "1/7",
+        "type": "",
+        "box_wan": 0.0,
+        "shows": "49",
+        "views": "0"
+      },
+      {
+        "date": "1/8",
+        "type": "",
+        "box_wan": 0.0,
+        "shows": "26",
+        "views": "0"
+      },
+      {
+        "date": "1/9",
+        "type": "",
+        "box_wan": 0.01,
+        "shows": "26",
+        "views": "1"
+      },
+      {
+        "date": "1/10",
+        "type": "",
+        "box_wan": 0.0,
+        "shows": "26",
+        "views": "0"
+      },
+      {
+        "date": "1/11",
+        "type": "",
+        "box_wan": 0.0,
+        "shows": "26",
+        "views": "0"
+      },
+      {
+        "date": "1/12",
+        "type": "",
+        "box_wan": 0.0,
+        "shows": "20",
+        "views": "0"
+      },
+      {
+        "date": "1/13",
+        "type": "",
+        "box_wan": 0.0,
+        "shows": "20",
+        "views": "0"
+      },
+      {
+        "date": "1/14",
+        "type": "",
+        "box_wan": 0.0,
+        "shows": "20",
+        "views": "0"
+      },
+      {
+        "date": "1/15",
+        "type": "",
+        "box_wan": 0.0,
+        "shows": "20",
+        "views": "0"
+      }
+    ]
   }
 ]
